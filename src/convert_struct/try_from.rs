@@ -1,49 +1,40 @@
-use proc_macro2::{Ident, TokenStream as TokenStream2};
-use quote::quote;
-use syn::{DataStruct, Expr, Type};
+use proc_macro2::TokenStream as TokenStream2;
+use quote::{ToTokens as _, quote};
+use syn::{DataStruct, Expr, Member};
 
 use super::AllFieldsOptions;
 use crate::{
-    FieldNamer, FieldOp, MapRef, MapType, ParseAttrsError, TryFromAttrs,
-    TypeRef,
+    ConvertType, FieldNamer, FieldOp, IntoOp, MapOp, Ownership, ParseAttrsError, TryFromAttrs, TypeRef, convert_struct::from::FromFieldOp,
 };
 
-enum TryFromFieldOp {
-    Map {
-        expr: MapType,
-        rename: Option<Ident>,
-        map_ref: MapRef,
-    },
-    TryMap {
-        expr: MapType,
-        rename: Option<Ident>,
-        map_ref: MapRef,
-    },
-    New(MapType),
-    TryInto {
-        rename: Option<Ident>,
-    },
-    Default,
-    Skip,
+pub(crate) enum TryFromFieldOp {
+    Unfallible(FromFieldOp),
+    TryMap(MapOp),
+    TryInto(IntoOp),
+}
+
+fn with_question(mut tokens: TokenStream2) -> TokenStream2 {
+    syn::token::Question::default().to_tokens(&mut tokens);
+    tokens
 }
 
 impl Default for TryFromFieldOp {
     fn default() -> Self {
-        Self::TryInto { rename: None }
+        Self::TryInto(Default::default())
     }
 }
 
 impl FieldOp for TryFromFieldOp {
     type FieldContext = ();
+    type Member = Member;
 
     fn rename(
         mut self,
-        rename_to: Option<Ident>,
+        rename_to: Option<Member>,
     ) -> Result<Self, ParseAttrsError> {
         match &mut self {
-            Self::Map { rename, .. }
-            | Self::TryMap { rename, .. }
-            | Self::TryInto { rename } => {
+            Self::Unfallible(FromFieldOp::Map(MapOp { rename, .. }) | FromFieldOp::Into (IntoOp { rename }))
+            | Self::TryMap(MapOp { rename, .. }) | Self::TryInto (IntoOp { rename })=> {
                 *rename = rename_to;
                 Ok(self)
             }
@@ -54,89 +45,39 @@ impl FieldOp for TryFromFieldOp {
 
     fn from_key_expr(key: &str, expr: Expr) -> Result<Self, ParseAttrsError> {
         Ok(match key {
-            "map" => Self::Map {
-                expr,
-                rename: None,
-                map_ref: MapRef::Owned,
-            },
-            "map_ref" => Self::Map {
-                expr,
-                rename: None,
-                map_ref: MapRef::Ref,
-            },
-            "map_mut" => Self::Map {
-                expr,
-                rename: None,
-                map_ref: MapRef::Mut,
-            },
-            "try_map" => Self::TryMap {
-                expr,
-                rename: None,
-                map_ref: MapRef::Owned,
-            },
-            "try_map_ref" => Self::TryMap {
-                expr,
-                rename: None,
-                map_ref: MapRef::Ref,
-            },
-            "try_map_mut" => Self::TryMap {
-                expr,
-                rename: None,
-                map_ref: MapRef::Mut,
-            },
-            "new" => Self::New(expr),
-            _ => return Err(ParseAttrsError::UnsupportedNameValue),
+            "try_map" => Self::TryMap(Ownership::Owned.map_op(expr)),
+            "try_map_ref" => Self::TryMap(Ownership::Ref.map_op(expr)),
+            "try_map_mut" => Self::TryMap(Ownership::Mut.map_op(expr)),
+            _ => Self::Unfallible(FromFieldOp::from_key_expr(key, expr)?)
         })
     }
 
     fn from_key(key: &str) -> Result<Self, ParseAttrsError> {
-        Ok(match key {
-            "default" => Self::Default,
-            "skip" => Self::Skip,
-            _ => return Err(ParseAttrsError::UnsupportedPath),
+        FromFieldOp::from_key(key).map(Self::Unfallible)
+    }
+
+    fn quote<'a>(&'a self, namer: &mut FieldNamer<'a, Self>) -> Option<TokenStream2> {
+        Some(match self {
+            TryFromFieldOp::TryMap(op) => {
+                with_question(op.quote(namer))
+            }
+            TryFromFieldOp::TryInto(op) => {
+                with_question(op.quote(namer, true))
+            }
+            TryFromFieldOp::Unfallible(op) => {
+                return op.quote(namer)
+            }
         })
     }
 
-    fn quote<'a>(&'a self, namer: &mut FieldNamer<'a>) -> TokenStream2 {
-        let name = namer.name;
-        match self {
-            TryFromFieldOp::Map {
-                expr,
-                rename,
-                map_ref,
-            } => {
-                let (this, other) = namer.with(rename);
-                quote!(#this: (#expr)(#map_ref value.#other),)
-            }
-            TryFromFieldOp::TryMap {
-                expr,
-                rename,
-                map_ref,
-            } => {
-                let (this, other) = namer.with(rename);
-                quote!(#this: (#expr)(#map_ref value.#other)?,)
-            }
-            TryFromFieldOp::New(expr) => {
-                quote!(#name: (#expr)(),)
-            }
-            TryFromFieldOp::TryInto { rename } => {
-                let (this, other) = namer.with(rename);
-                quote!(#this: value.#other.try_into()?,)
-            }
-            TryFromFieldOp::Default => {
-                quote!(#name: Default::default(),)
-            }
-            TryFromFieldOp::Skip => {
-                let _ = namer.with(None);
-                quote!()
-            }
-        }
+    fn make_alias(index: usize, member: Self::Member) -> Self::Member {
+        super::make_alias(index, member)
     }
 }
 
 pub(super) fn derive_try_from_struct(
-    container_attrs: &TryFromAttrs,
-    subject: &Type,
+    container_attrs: &TryFromAttrs<Member>,
+    subject: &ConvertType,
     data: &DataStruct,
     from_self: bool,
 ) -> TokenStream2 {
@@ -155,15 +96,14 @@ pub(super) fn derive_try_from_struct(
     types
         .iter_with(subject, from_self)
         .map(|type_ref @ TypeRef { from, to, .. }| {
-            let (lines, foreign_fields) =
-                fields.lines_n_fields(from_self, type_ref);
+            let lines =
+                fields.lines_n_fields(from_self, type_ref.into_path());
             quote! {
                 impl std::convert::TryFrom<#from> for #to {
                     type Error = #err_ty;
 
                     fn try_from(value: #from) -> Result<#to, Self::Error> {
-                        #foreign_fields
-                        Ok(Self {
+                        Ok(match value {
                             #lines
                         })
                     }
