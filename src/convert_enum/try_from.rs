@@ -1,11 +1,10 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{DataEnum, Expr, Ident, Type};
+use syn::{DataEnum, Expr, Ident};
 
 use super::AllVariantsOptions;
 use crate::{
-    FieldNamer, FieldOp, ParseAttrsError, TryFromAttrs, TypeRef,
-    convert_enum::VariantContext,
+    ConvertType, FieldNamer, FieldOp, ParseAttrsError, TryFromAttrs, TypeRef, convert_enum::{VariantContext, VariantName}, convert_struct::try_from::TryFromFieldOp,
 };
 
 enum TryFromVariantOp {
@@ -21,7 +20,8 @@ impl Default for TryFromVariantOp {
 }
 
 impl FieldOp for TryFromVariantOp {
-    type FieldContext = VariantContext;
+    type FieldContext = VariantContext<TryFromFieldOp>;
+    type Member = Ident;
 
     fn rename(
         mut self,
@@ -37,8 +37,8 @@ impl FieldOp for TryFromVariantOp {
         }
     }
 
-    fn from_key_expr(_key: &str, _expr: Expr) -> Result<Self, ParseAttrsError> {
-        Err(ParseAttrsError::UnsupportedNameValue)
+    fn from_key_expr(key: &str, expr: Expr) -> Result<Self, ParseAttrsError> {
+        Err(ParseAttrsError::unsupported_name_value(key, expr))
     }
 
     fn from_key(key: &str) -> Result<Self, ParseAttrsError> {
@@ -51,41 +51,25 @@ impl FieldOp for TryFromVariantOp {
 
     fn quote<'a>(
         &'a self,
-        namer @ &mut FieldNamer {
-            from,
-            to,
-            context: &VariantContext { has_one_field },
-            ..
-        }: &mut FieldNamer<'a, VariantContext>,
-    ) -> TokenStream2 {
-        let name = namer.name;
-        match self {
-            TryFromVariantOp::Into { rename } => {
-                let (this, other) = namer.with(rename);
-                if has_one_field {
-                    quote!(#from::#other(___value) => #to::#this(___value.try_into()?),)
-                } else {
-                    quote!(#from::#other => #to::#this,)
-                }
+        namer: &mut FieldNamer<'a, Self>,
+    ) -> Option<TokenStream2> {
+        Some(match self {
+            Self::Into { rename } => {
+                super::quote_into(namer, rename)
             }
-            TryFromVariantOp::Default => {
-                let _ = namer.with(None);
-                if has_one_field {
-                    quote!(#from::#name(_) => #to::default(),)
-                } else {
-                    quote!(#from::#name => #to::default(),)
-                }
+            Self::Default => {
+                super::quote_default(namer)
             }
-            TryFromVariantOp::Skip => {
-                quote!()
+            Self::Skip => {
+                return None;
             }
-        }
+        })
     }
 }
 
 pub(super) fn derive_try_from_enum(
-    TryFromAttrs { types, err_ty }: &TryFromAttrs,
-    subject: &Type,
+    TryFromAttrs { types, err_ty }: &TryFromAttrs<VariantName>,
+    subject: &ConvertType,
     data: &DataEnum,
     from_self: bool,
 ) -> TokenStream2 {
@@ -99,14 +83,13 @@ pub(super) fn derive_try_from_enum(
     types
         .iter_with(subject, from_self)
         .map(|type_ref @ TypeRef { from, to, .. }| {
-            let (lines, foreign_fields) =
-                variants.lines_n_fields(from_self, type_ref);
+            let lines =
+                variants.lines_n_fields(from_self, type_ref.into_path());
             quote! {
                 impl std::convert::TryFrom<#from> for #to {
                     type Error = #err_ty;
 
                     fn try_from(value: #from) -> Result<#to, Self::Error> {
-                        #foreign_fields
                         Ok(match value {
                             #lines
                         })

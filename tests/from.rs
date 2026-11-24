@@ -62,20 +62,27 @@ struct Foo3 {
 #[derive(Convert)]
 #[from(V1 = "FooColor1")]
 enum FooColor {
+    #[from(V1(rename("Bar")))]
     Foo(Foo),
-    Color(Color),
+    #[from(V1(rename("Colour")))]
+    Color{ color: Color },
+    Another( #[from(rename("color"))] Color),
 }
 
 #[allow(dead_code)]
 enum FooColor1 {
-    Foo(Foo1),
-    Color(Color1),
+    Bar(Foo1),
+    Colour{ color: Color1 },
+    Another{ color: Color1 },
 }
 
 #[allow(dead_code)]
 #[derive(Convert)]
 #[from_self(COMMON = "FooColor")]
 enum FooColor2 {
-    Foo(Foo2),
-    Color(Color2),
+    #[from_self(COMMON(rename("Foo")))]
+    Bar(Foo2),
+    #[from_self(COMMON(rename("Color")))]
+    Colour{ color: Color2 },
+    Another{ #[from_self(rename("0"))] color: Color2 },
 }
