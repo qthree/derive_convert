@@ -1,10 +1,11 @@
-use proc_macro2::{TokenStream as TokenStream2};
+use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{DataStruct, Expr, Member, Token, Type, TypePath};
 
 use super::AllFieldsOptions;
 use crate::{
-    ConvertType, FieldMapping, FieldNamer, FieldOp, FromAttrs, IntoOp, MapOp, MapType, Ownership, ParseAttrsError, TypeRef,
+    ConvertType, FieldMapping, FieldNamer, FieldOp, FromAttrs, IntoOp, MapOp,
+    MapType, Ownership, ParseAttrsError, TypeRef,
 };
 
 pub(crate) enum FromFieldOp {
@@ -16,18 +17,17 @@ pub(crate) enum FromFieldOp {
 }
 
 impl FromFieldOp {
-    pub(crate) fn quote<'a, FO: FieldOp<Member = Member>>(&'a self, namer: &mut FieldNamer<'a, FO>) -> Option<TokenStream2> {
+    pub(crate) fn quote<'a, FO: FieldOp<Member = Member>>(
+        &'a self,
+        namer: &mut FieldNamer<'a, FO>,
+    ) -> Option<TokenStream2> {
         let name = namer.name;
         Some(match self {
-            FromFieldOp::Map (op) => {
-                op.quote(namer)
-            }
+            FromFieldOp::Map(op) => op.quote(namer),
             FromFieldOp::New(expr) => {
                 quote!(#name: (#expr)())
             }
-            FromFieldOp::Into (op)=> {
-                op.quote(namer, false)
-            }
+            FromFieldOp::Into(op) => op.quote(namer, false),
             FromFieldOp::Default => {
                 quote!(#name: Default::default())
             }
@@ -54,7 +54,7 @@ impl FieldOp for FromFieldOp {
         rename_to: Option<Member>,
     ) -> Result<Self, ParseAttrsError> {
         match &mut self {
-            Self::Map(MapOp { rename, .. }) | Self::Into (IntoOp { rename }) => {
+            Self::Map(MapOp { rename, .. }) | Self::Into(IntoOp { rename }) => {
                 *rename = rename_to;
                 Ok(self)
             }
@@ -69,7 +69,9 @@ impl FieldOp for FromFieldOp {
             "map_ref" => Self::Map(Ownership::Ref.map_op(expr)),
             "map_mut" => Self::Map(Ownership::Mut.map_op(expr)),
             "new" => Self::New(expr),
-            _ => return Err(ParseAttrsError::unsupported_name_value(key, expr)),
+            _ => {
+                return Err(ParseAttrsError::unsupported_name_value(key, expr));
+            }
         })
     }
 
@@ -81,7 +83,10 @@ impl FieldOp for FromFieldOp {
         })
     }
 
-    fn quote<'a>(&'a self, namer: &mut FieldNamer<'a, Self>) -> Option<TokenStream2> {
+    fn quote<'a>(
+        &'a self,
+        namer: &mut FieldNamer<'a, Self>,
+    ) -> Option<TokenStream2> {
         self.quote(namer)
     }
 
@@ -107,8 +112,7 @@ pub(super) fn derive_from_struct(
     types
         .iter_with(subject, from_self)
         .map(|type_ref @ TypeRef { from, to, .. }| {
-            let lines =
-                fields.lines_n_fields(from_self, type_ref.into_path());
+            let lines = fields.lines_n_fields(from_self, type_ref.into_path());
             quote! {
                 impl std::convert::From<#from> for #to {
                     fn from(value: #from) -> #to {

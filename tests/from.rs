@@ -65,15 +65,17 @@ enum FooColor {
     #[from(V1(rename("Bar")))]
     Foo(Foo),
     #[from(V1(rename("Colour")))]
-    Color{ color: Color },
-    Another( #[from(rename("color"))] Color),
+    Color {
+        color: Color,
+    },
+    Another(#[from(rename("color"))] Color),
 }
 
 #[allow(dead_code)]
 enum FooColor1 {
     Bar(Foo1),
-    Colour{ color: Color1 },
-    Another{ color: Color1 },
+    Colour { color: Color1 },
+    Another { color: Color1 },
 }
 
 #[allow(dead_code)]
@@ -83,6 +85,9 @@ enum FooColor2 {
     #[from_self(COMMON(rename("Foo")))]
     Bar(Foo2),
     #[from_self(COMMON(rename("Color")))]
-    Colour{ color: Color2 },
-    Another{ #[from_self(rename("0"))] color: Color2 },
+    Colour { color: Color2 },
+    Another {
+        #[from_self(rename("0"))]
+        color: Color2,
+    },
 }
