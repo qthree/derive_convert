@@ -4,7 +4,7 @@ use syn::{DataStruct, Fields, Member, spanned::Spanned};
 
 use crate::{
     ContainerAttrs, ConvertType, FieldAttrs, FieldNamer, FieldOp, Subject,
-    TypeRef, Types, parse_field_attrs,
+    TypeRef, Types,
 };
 
 pub(super) mod from;
@@ -64,7 +64,7 @@ impl<FO: FieldOp<FieldContext = (), Member = Member>> AllFieldsOptions<FO> {
             .into_iter()
             .enumerate()
             .map(|(i, field)| {
-                let attrs = parse_field_attrs(&field.attrs, filter_path)
+                let attrs = FieldAttrs::parse(&field.attrs, filter_path)
                     .expect("Parse attributes to find field options");
                 attrs.check(types);
                 OneFieldOptions {
@@ -77,10 +77,6 @@ impl<FO: FieldOp<FieldContext = (), Member = Member>> AllFieldsOptions<FO> {
             })
             .collect();
         AllFieldsOptions { fields }
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.fields.len()
     }
 
     pub(crate) fn lines_n_fields(
