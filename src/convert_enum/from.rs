@@ -4,7 +4,9 @@ use syn::{DataEnum, Expr};
 
 use super::AllVariantsOptions;
 use crate::{
-    ConvertType, FieldNamer, FieldOp, FromAttrs, ParseAttrsError, TypeRef, convert_enum::{VariantContext, VariantName}, convert_struct::from::FromFieldOp,
+    ConvertType, FieldNamer, FieldOp, FromAttrs, ParseAttrsError, TypeRef,
+    convert_enum::{VariantContext, VariantName},
+    convert_struct::from::FromFieldOp,
 };
 
 enum FromVariantOp {
@@ -54,12 +56,8 @@ impl FieldOp for FromVariantOp {
         namer: &mut FieldNamer<'a, Self>,
     ) -> Option<TokenStream2> {
         Some(match self {
-            Self::Into { rename } => {
-                super::quote_into(namer, rename)
-            }
-            Self::Default => {
-                super::quote_default(namer)
-            }
+            Self::Into { rename } => super::quote_into(namer, rename),
+            Self::Default => super::quote_default(namer),
             Self::Skip => {
                 return None;
             }

@@ -1,12 +1,14 @@
 mod from;
 mod try_from;
 
-use proc_macro2::{TokenStream as TokenStream2};
+use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{DataEnum, Ident, Member, TypePath};
 
 use crate::{
-    ContainerAttrs, ConvertType, FieldAttrs, FieldMapping, FieldNamer, FieldOp, Subject, TypeRef, Types, convert_struct::AllFieldsOptions, parse_field_attrs,
+    ContainerAttrs, ConvertType, FieldAttrs, FieldMapping, FieldNamer, FieldOp,
+    Subject, TypeRef, Types, convert_struct::AllFieldsOptions,
+    parse_field_attrs,
 };
 
 type VariantName = Ident;
@@ -54,10 +56,17 @@ struct AllVariantsOptions<'a, FO: FieldOp> {
     variants: Vec<OneVariantOptions<'a, FO>>,
 }
 
-impl<'a, FO: FieldOp<FieldContext = VariantContext<FieldsOps>, Member = VariantName>, FieldsOps: FieldOp<FieldContext = (), Member = Member>>
-    AllVariantsOptions<'a, FO>
+impl<
+    'a,
+    FO: FieldOp<FieldContext = VariantContext<FieldsOps>, Member = VariantName>,
+    FieldsOps: FieldOp<FieldContext = (), Member = Member>,
+> AllVariantsOptions<'a, FO>
 {
-    fn parse(data: &'a DataEnum, filter_path: &str, types: &Types<FO::Member>) -> Self {
+    fn parse(
+        data: &'a DataEnum,
+        filter_path: &str,
+        types: &Types<FO::Member>,
+    ) -> Self {
         let variants = &data.variants;
         let variants = variants
             .into_iter()
@@ -65,7 +74,11 @@ impl<'a, FO: FieldOp<FieldContext = VariantContext<FieldsOps>, Member = VariantN
                 let fields = if variant.fields.is_empty() {
                     None
                 } else {
-                    Some(AllFieldsOptions::<FieldsOps>::parse(&variant.fields, filter_path, &Types(Default::default())))
+                    Some(AllFieldsOptions::<FieldsOps>::parse(
+                        &variant.fields,
+                        filter_path,
+                        &Types(Default::default()),
+                    ))
                 };
                 let attrs = parse_field_attrs(&variant.attrs, filter_path)
                     .expect("Parse attributes to find field options");
@@ -118,7 +131,11 @@ fn enum_variant(ty: &TypePath, variant: VariantName) -> TypePath {
     ty
 }
 
-fn quote_into<'a, FO: FieldOp<FieldContext = VariantContext<FO2>, Member = Ident>, FO2: FieldOp<FieldContext = (), Member = Member>>(
+fn quote_into<
+    'a,
+    FO: FieldOp<FieldContext = VariantContext<FO2>, Member = Ident>,
+    FO2: FieldOp<FieldContext = (), Member = Member>,
+>(
     namer @ &mut FieldNamer {
         from_self,
         type_ref: TypeRef { key, from, to, .. },
@@ -128,19 +145,31 @@ fn quote_into<'a, FO: FieldOp<FieldContext = VariantContext<FO2>, Member = Ident
     rename: &'a Option<Ident>,
 ) -> TokenStream2 {
     let fields = &context.fields;
-    let FieldMapping{this, other} = namer.with(rename);
+    let FieldMapping { this, other } = namer.with(rename);
 
     let from = &enum_variant(from, other);
     let to = &enum_variant(to, this);
 
     if let Some(fields) = fields {
-        fields.lines_n_fields(from_self, TypeRef { key, from, to, extra_foreign_fields: &Default::default() })
+        fields.lines_n_fields(
+            from_self,
+            TypeRef {
+                key,
+                from,
+                to,
+                extra_foreign_fields: &Default::default(),
+            },
+        )
     } else {
         quote!(#from => #to)
     }
 }
 
-fn quote_default<'a, FO: FieldOp<FieldContext = VariantContext<FO2>, Member = Ident>, FO2>(
+fn quote_default<
+    'a,
+    FO: FieldOp<FieldContext = VariantContext<FO2>, Member = Ident>,
+    FO2,
+>(
     namer @ &mut FieldNamer {
         name,
         type_ref: TypeRef { from, to, .. },

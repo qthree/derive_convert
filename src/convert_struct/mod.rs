@@ -3,7 +3,8 @@ use quote::quote;
 use syn::{DataStruct, Fields, Member, spanned::Spanned};
 
 use crate::{
-    ContainerAttrs, ConvertType, FieldAttrs, FieldNamer, FieldOp, Subject, TypeRef, Types, parse_field_attrs,
+    ContainerAttrs, ConvertType, FieldAttrs, FieldNamer, FieldOp, Subject,
+    TypeRef, Types, parse_field_attrs,
 };
 
 pub(super) mod from;
@@ -49,7 +50,11 @@ pub(crate) struct AllFieldsOptions<FO> {
 }
 
 impl<FO: FieldOp<FieldContext = (), Member = Member>> AllFieldsOptions<FO> {
-    pub(crate) fn parse(fields: &Fields, filter_path: &str, types: &Types<FO::Member>) -> Self {
+    pub(crate) fn parse(
+        fields: &Fields,
+        filter_path: &str,
+        types: &Types<FO::Member>,
+    ) -> Self {
         let fields = match fields {
             Fields::Named(fields) => &fields.named,
             Fields::Unnamed(fields) => &fields.unnamed,
@@ -63,7 +68,10 @@ impl<FO: FieldOp<FieldContext = (), Member = Member>> AllFieldsOptions<FO> {
                     .expect("Parse attributes to find field options");
                 attrs.check(types);
                 OneFieldOptions {
-                    name: field.ident.clone().map_or_else(|| Member::Unnamed(i.into()), Member::Named),
+                    name: field.ident.clone().map_or_else(
+                        || Member::Unnamed(i.into()),
+                        Member::Named,
+                    ),
                     attrs,
                 }
             })
@@ -106,7 +114,10 @@ impl<FO: FieldOp<FieldContext = (), Member = Member>> AllFieldsOptions<FO> {
             .defaults()
             .map(|name| quote!(#name: Default::default()));
         let enumerables = foreign_fields.enumerables();
-        let bindings = enumerables.clone().enumerate().map(|(index, member)| FO::make_alias(index, member.clone()));
+        let bindings = enumerables
+            .clone()
+            .enumerate()
+            .map(|(index, member)| FO::make_alias(index, member.clone()));
         let ignoreds = foreign_fields.ignoreds();
         let lines = quote!(
             #from {

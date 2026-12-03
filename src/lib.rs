@@ -1,10 +1,15 @@
-use std::{collections::{HashMap, hash_map::Entry}, hash::Hash};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    hash::Hash,
+};
 
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::{
-    Attribute, Data, DeriveInput, Expr, Lit, Member, Meta, MetaList, MetaNameValue, NestedMeta, Path, Type, TypePath, parse::Parse, parse_macro_input, spanned::Spanned,
+    Attribute, Data, DeriveInput, Expr, Lit, Member, Meta, MetaList,
+    MetaNameValue, NestedMeta, Path, Type, TypePath, parse::Parse,
+    parse_macro_input, spanned::Spanned,
 };
 
 mod convert_enum;
@@ -22,12 +27,15 @@ pub fn derive_convert(input: TokenStream) -> TokenStream {
 
     match &input.data {
         Data::Struct(data) => convert_struct::derive_convert_struct(
-            &parse_container_attrs(&input.attrs).expect("Parse struct attributes to find paths from `try_from`"),
+            &parse_container_attrs(&input.attrs).expect(
+                "Parse struct attributes to find paths from `try_from`",
+            ),
             &input.ident,
             data,
         ),
         Data::Enum(data) => convert_enum::derive_convert_enum(
-            &parse_container_attrs(&input.attrs).expect("Parse enum attributes to find paths from `try_from`"),
+            &parse_container_attrs(&input.attrs)
+                .expect("Parse enum attributes to find paths from `try_from`"),
             &input.ident,
             data,
         ),
@@ -62,18 +70,15 @@ impl<'a, FO: FieldOp> FieldNamer<'a, FO> {
             (self.name, rename)
         };
         let index = self.foreign_fields.used(other.clone()).unwrap();
-        FieldMapping { this: this.clone(), other: FO::make_alias(index, other.clone()) }
+        FieldMapping {
+            this: this.clone(),
+            other: FO::make_alias(index, other.clone()),
+        }
     }
-    fn ignore<I: Into<Option<&'a FO::Member>>>(
-        &mut self,
-        rename: I,
-    ) {
+
+    fn ignore<I: Into<Option<&'a FO::Member>>>(&mut self, rename: I) {
         let rename = rename.into().unwrap_or(self.name);
-        let other = if self.from_self {
-            self.name
-        } else {
-            rename
-        };
+        let other = if self.from_self { self.name } else { rename };
         self.foreign_fields.ignore(other.clone()).unwrap();
     }
 }
@@ -111,7 +116,7 @@ struct FromAttrs<M> {
 struct Types<M>(HashMap<TypeTag, AttrType<M>>);
 
 #[derive(Clone)]
-struct ForeignFields<M>{
+struct ForeignFields<M> {
     map: HashMap<M, ForeignField>,
     list: Vec<M>,
 }
@@ -124,7 +129,7 @@ struct ForeignField {
 
 impl<M> Default for ForeignFields<M> {
     fn default() -> Self {
-        Self{
+        Self {
             map: Default::default(),
             list: Default::default(),
         }
@@ -136,7 +141,10 @@ impl<M> ForeignFields<M> {
         self.list.iter()
     }
 
-    fn actions(&self, filter: impl Fn(&ForeignAction) -> bool) -> impl Iterator<Item = &M> {
+    fn actions(
+        &self,
+        filter: impl Fn(&ForeignAction) -> bool,
+    ) -> impl Iterator<Item = &M> {
         self.map
             .iter()
             .filter(move |(_, f)| filter(&f.action))
@@ -167,7 +175,7 @@ impl<M: Eq + std::hash::Hash + Spanned + Clone> ForeignFields<M> {
                 } else {
                     None
                 };
-                entry.insert(ForeignField{index, action});
+                entry.insert(ForeignField { index, action });
                 Ok(index)
             }
             Entry::Occupied(entry) => {
@@ -180,9 +188,13 @@ impl<M: Eq + std::hash::Hash + Spanned + Clone> ForeignFields<M> {
             }
         }
     }
+
     fn used(&mut self, field: M) -> Result<usize, ParseAttrsError> {
-        self.insert(field, ForeignAction::Used).transpose().expect("can't be without index")
+        self.insert(field, ForeignAction::Used)
+            .transpose()
+            .expect("can't be without index")
     }
+
     fn ignore(&mut self, field: M) -> Result<(), ParseAttrsError> {
         self.insert(field, ForeignAction::Ignored)?;
         Ok(())
@@ -206,7 +218,8 @@ impl From<Subject> for ConvertType {
         TypePath {
             qself: None,
             path: subject.clone().into(),
-        }.into()
+        }
+        .into()
     }
 }
 impl ToTokens for ConvertType {
@@ -218,7 +231,8 @@ impl ToTokens for ConvertType {
 
 impl ConvertType {
     fn parse(lit: &Lit) -> Result<Self, ParseAttrsError> {
-        let ty: Type = lit_parse(lit).map_err(ParseAttrsError::UnsupportedType)?;
+        let ty: Type =
+            lit_parse(lit).map_err(ParseAttrsError::UnsupportedType)?;
         match ty {
             Type::Path(path) => return Ok(path.into()),
             Type::Reference(ty) => {
@@ -228,9 +242,7 @@ impl ConvertType {
                     Ownership::Ref
                 };
                 if let Type::Path(path) = *ty.elem {
-                    return Ok(Self {
-                        path, ownership
-                    });
+                    return Ok(Self { path, ownership });
                 }
             }
             _ => (),
@@ -254,9 +266,11 @@ impl ForeignAction {
     fn is_used(&self) -> bool {
         matches!(self, Self::Used)
     }
+
     fn is_default(&self) -> bool {
         matches!(self, Self::Default)
     }
+
     fn is_ignored(&self) -> bool {
         matches!(self, Self::Ignored)
     }
@@ -296,8 +310,18 @@ type ConverTypeRef<'a, M> = TypeRef<'a, M, ConvertType>;
 
 impl<'a, M> ConverTypeRef<'a, M> {
     fn into_path(self) -> TypeRef<'a, M> {
-        let Self { key, from, to, extra_foreign_fields } = self;
-        TypeRef { key, from: &from.path, to: &to.path, extra_foreign_fields }
+        let Self {
+            key,
+            from,
+            to,
+            extra_foreign_fields,
+        } = self;
+        TypeRef {
+            key,
+            from: &from.path,
+            to: &to.path,
+            extra_foreign_fields,
+        }
     }
 }
 
@@ -518,7 +542,10 @@ struct FieldAttrs<FO> {
     with: FO,
 }
 impl<FO> FieldAttrs<FO> {
-    fn check(&self, types: &Types<FO::Member>) where FO: FieldOp {
+    fn check(&self, types: &Types<FO::Member>)
+    where
+        FO: FieldOp,
+    {
         for key in self.map.keys() {
             if !types.0.contains_key(key) {
                 panic!("There is no such 'try_from' key as {:?}", key);
@@ -549,7 +576,7 @@ impl Ownership {
         MapOp {
             expr,
             rename: None,
-            map_ref: self
+            map_ref: self,
         }
     }
 }
@@ -571,9 +598,16 @@ pub(crate) struct MapOp {
 }
 
 impl MapOp {
-    fn quote<'a, FO: FieldOp<Member = Member>>(&'a self, namer: &mut FieldNamer<'a, FO>) -> TokenStream2 {
-        let Self { expr, rename, map_ref } = self;
-        let FieldMapping{this, other} = namer.with(rename);
+    fn quote<'a, FO: FieldOp<Member = Member>>(
+        &'a self,
+        namer: &mut FieldNamer<'a, FO>,
+    ) -> TokenStream2 {
+        let Self {
+            expr,
+            rename,
+            map_ref,
+        } = self;
+        let FieldMapping { this, other } = namer.with(rename);
         quote!(#this: (#expr)(#map_ref #other))
     }
 }
@@ -584,8 +618,12 @@ pub(crate) struct IntoOp {
 }
 
 impl IntoOp {
-    fn quote<'a, FO: FieldOp<Member = Member>>(&'a self, namer: &mut FieldNamer<'a, FO>, _try: bool) -> TokenStream2 {
-        let FieldMapping{this, other} = namer.with(&self.rename);
+    fn quote<'a, FO: FieldOp<Member = Member>>(
+        &'a self,
+        namer: &mut FieldNamer<'a, FO>,
+        _try: bool,
+    ) -> TokenStream2 {
+        let FieldMapping { this, other } = namer.with(&self.rename);
         if _try {
             quote!(#this: #other.try_into())
         } else {
@@ -601,7 +639,10 @@ impl<T: Parse + From<Ident> + Clone + Spanned + Eq + Hash> MemberLike for T {}
 trait FieldOp: Sized + Default {
     type FieldContext;
     type Member: MemberLike;
-    fn rename(self, rename_to: Option<Self::Member>) -> Result<Self, ParseAttrsError>;
+    fn rename(
+        self,
+        rename_to: Option<Self::Member>,
+    ) -> Result<Self, ParseAttrsError>;
 
     fn from_key_expr(key: &str, expr: Expr) -> Result<Self, ParseAttrsError>;
 
@@ -660,8 +701,7 @@ fn parse_field_attrs<FO: FieldOp>(
                                                     &list,
                                                 )?;
                                             if let Some(_old_rename) =
-                                                with_rename
-                                                    .replace(ident)
+                                                with_rename.replace(ident)
                                             {
                                                 return Err(ParseAttrsError::DuplicateAttributes);
                                             }
@@ -708,14 +748,17 @@ enum ParseAttrsError {
     UnsupportedType(LitParseError),
     UnsupportedExpressionLiteral(LitParseError),
     NothingToImplement,
-    UnsupportedNameValue{name: String, value: String},
+    UnsupportedNameValue { name: String, value: String },
     UnsupportedPath,
     CantRename,
 }
 
 impl ParseAttrsError {
     fn unsupported_name_value(name: impl Into<String>, value: Expr) -> Self {
-        Self::UnsupportedNameValue { name: name.into(), value: value.to_token_stream().to_string() }
+        Self::UnsupportedNameValue {
+            name: name.into(),
+            value: value.to_token_stream().to_string(),
+        }
     }
 }
 
@@ -839,10 +882,12 @@ fn single_lit_from_meta_list<T: Parse + From<Ident>>(
     }
     let nested_meta = meta_list.nested.iter().next().unwrap();
     Ok(match nested_meta {
-        NestedMeta::Meta(nested_meta) => ident_from_meta(nested_meta)?.clone().into(),
-        NestedMeta::Lit(lit) => {
-            lit_parse(lit).ok().ok_or(ParseAttrsError::UnsupportedStructure)?
+        NestedMeta::Meta(nested_meta) => {
+            ident_from_meta(nested_meta)?.clone().into()
         }
+        NestedMeta::Lit(lit) => lit_parse(lit)
+            .ok()
+            .ok_or(ParseAttrsError::UnsupportedStructure)?,
     })
 }
 
@@ -861,5 +906,6 @@ fn lit_parse<T: Parse>(lit: &Lit) -> Result<T, LitParseError> {
         lit_str.parse().ok()
     } else {
         None
-    }.ok_or_else(|| lit.into())
+    }
+    .ok_or_else(|| lit.into())
 }
