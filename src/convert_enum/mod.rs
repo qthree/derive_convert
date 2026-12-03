@@ -8,7 +8,6 @@ use syn::{DataEnum, Ident, Member, TypePath};
 use crate::{
     ContainerAttrs, ConvertType, FieldAttrs, FieldMapping, FieldNamer, FieldOp,
     Subject, TypeRef, Types, convert_struct::AllFieldsOptions,
-    parse_field_attrs,
 };
 
 type VariantName = Ident;
@@ -80,7 +79,7 @@ impl<
                         &Types(Default::default()),
                     ))
                 };
-                let attrs = parse_field_attrs(&variant.attrs, filter_path)
+                let attrs = FieldAttrs::parse(&variant.attrs, filter_path)
                     .expect("Parse attributes to find field options");
                 attrs.check(types);
                 OneVariantOptions {

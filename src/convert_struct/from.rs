@@ -1,11 +1,11 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{DataStruct, Expr, Member, Token, Type, TypePath};
+use syn::{DataStruct, Expr, Member};
 
 use super::AllFieldsOptions;
 use crate::{
-    ConvertType, FieldMapping, FieldNamer, FieldOp, FromAttrs, IntoOp, MapOp,
-    MapType, Ownership, ParseAttrsError, TypeRef,
+    ConvertType, FieldNamer, FieldOp, FromAttrs, IntoOp, MapOp, MapType,
+    Ownership, ParseAttrsError, TypeRef,
 };
 
 pub(crate) enum FromFieldOp {
